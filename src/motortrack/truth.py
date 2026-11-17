@@ -1,9 +1,6 @@
 from config import *
 from utils import *
-def lean_cmd(t):
-    return phi
-def accel_cmd(t):
-    return a
+
 def yaw_rate(phi,v):
     w = g*np.tan(phi)* (v/(v**2+speed_reg))
     return w
