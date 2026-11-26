@@ -16,4 +16,4 @@ def make_s_curve(rng, params):
     x0 = np.zeros(6)
     x0[idx_true['v']]   = v0
     x0[idx_true['psi']] = psi0
-    return lean_cmd, accel_cmd, x0, t_end
+    return lean_cmd, accel_cmd, x0,
