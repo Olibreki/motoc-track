@@ -3,14 +3,13 @@ from .utils import idx_filt,wrap_angle
 import scipy.stats as stats 
 
 def nis(innov, W):
-    return innov @ np.linalg.inv(W) @ innov
+    return float(innov @ np.linalg.solve(W,innov))
 
 
-def nees(err,P):
-    nees = err@np.linalg.solve(P,err)@err
-    angle = nees[idx_filt['psi']]
-    nees[idx_filt['psi']] = wrap_angle(angle)
-    return nees
+def nees(err, P):
+    e = np.array(err, dtype=float)                       
+    e[idx_filt['psi']] = wrap_angle(e[idx_filt['psi']])  
+    return float(e @ np.linalg.solve(P, e))
 
 def chi_square_bound(dof,num_trials, level=0.95):
     lo,hi = stats.chi2.ppf([1-level,level],num_trials*dof)/num_trials
