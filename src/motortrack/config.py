@@ -17,16 +17,17 @@ def make_params(rng):
     )
 
 #-------------------------------------------------------------------------------------------filter---------------------------------------------------------------------------
-sigma_r =
-sigma_a
-sigma_dopp
-sigma_theta
-P0
-Q
-sx =0
-sy =5
+P0_std = np.array([1.0, 1.0, 0.3, 2.0, 1.0, 0.2])
+Q_BASE = {'cv': [4.0, 0.05], 'ctrv': [4.0, 0.5], 'ctra': [4.0, 0.5]}
+
+
 
 #--------------------------------measurement-----------------------------------------
-lidar_rate = 10
-cam_fps = 10
-lidar_rate = 10
+LIDAR  = dict(rate=10.0, sigma=np.array([0.10, np.deg2rad(0.20)]),
+              r_min=2.0, r_max=150.0, fov=np.deg2rad(60))
+RADAR  = dict(rate=20.0, sigma=np.array([0.30, np.deg2rad(0.50), 0.10]),
+              r_min=2.0, r_max=150.0, fov=np.deg2rad(60))
+CAMERA = dict(rate=30.0, sigma=np.array([np.deg2rad(0.15)]),
+              r_min=2.0, r_max=100.0, fov=np.deg2rad(45))
+sx =0
+sy =0
