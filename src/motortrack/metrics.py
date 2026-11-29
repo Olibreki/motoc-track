@@ -1,5 +1,5 @@
 import numpy as np
-from .utils import idx_filt,wrap_angle
+from .utils import idx_filter,wrap_angle
 import scipy.stats as stats 
 
 def nis(innov, W):
@@ -8,7 +8,7 @@ def nis(innov, W):
 
 def nees(err, P):
     e = np.array(err, dtype=float)                       
-    e[idx_filt['psi']] = wrap_angle(e[idx_filt['psi']])  
+    e[idx_filter['psi']] = wrap_angle(e[idx_filter['psi']])  
     return float(e @ np.linalg.solve(P, e))
 
 def chi_square_bound(dof,num_trials, level=0.95):
