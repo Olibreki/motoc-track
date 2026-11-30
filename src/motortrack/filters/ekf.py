@@ -23,9 +23,9 @@ def predict(x,P,t0,t1,mode,Q):
     y = sol.y[:, -1]
     P = y[6:].reshape(6, 6)
     return y[:6], 0.5*(P.T+P)# P is mathematically symmetric but solve ip solves as independent numbers so this removes rounding error or atleast minimizes
-def update(x,P,z,sensor):
+def update(x,P,z,sensor,R_scale = 1.0):
     H = sensor['H'](x)
-    R = sensor['R']
+    R = sensor['R']*R_scale
     innovat = z - sensor['h'](x)
     W = H@P@H.T+R
     C = P@H.T
@@ -41,9 +41,9 @@ def update(x,P,z,sensor):
 
 
 
-def run_ekf(X,t,sensor_n,mode,x0_h,P0,t_est,Q): 
+def run_ekf(X,t,sensor_n,mode,x0_h,P0,t_est,Q= None,R_scale =1): 
     
-    Q = Q_filter(mode)
+    Q = Q_filter(mode) if Q is None else Q
     dt = t[1]- t[0]
     event = [] #[timer,order,kind,name,k]
     for name, (tm,_) in sensor_n.items():    ### have to process everythig in chronologial order and the sensor have different rates. 
@@ -64,7 +64,8 @@ def run_ekf(X,t,sensor_n,mode,x0_h,P0,t_est,Q):
         t_cur = max(t_cur, te)
         if kind == 'upd':
             z = sensor_n[name][1][k]
-            x, P, innov, W, d, _ = update(x, P, z, SENSORS[name])
+            rs = R_scale.get(name, 1.0) if isinstance(R_scale, dict) else R_scale
+            x, P, innov, W, d, _ = update(x, P, z, SENSORS[name],rs)
             u = upd[name]
             u['t'].append(te); u['innov'].append(innov); u['W'].append(W); u['nis'].append(d)
         else:
