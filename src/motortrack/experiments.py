@@ -1,14 +1,17 @@
 import numpy as np
 from joblib import Parallel, delayed
 
-from .config import make_params, dt, P0_std
+from .config import make_params, dt, P0_std,sw_rate
 from .utils import make_rng, to_filter_order
 from .scenarios import SCENARIOS
 from .truth import simulate
 from .sensors import simulate_sensor
 from .models import Q_filter
 from .filters.ekf import run_ekf
-
+from .filters.ukf import run_ukf
+from .filters.imm import run_imm
+from .filters.pf import run_pf
+from .config import Q_SCALE
 # used for monte carlo but is modular and reusuaable for many other parts like q sweep , rsweep , comparing filters and seeting a singular monte carlo run
 
 def one_run(seed,run,scenario,sensors,config,t_est_dt=0.1): # meausements and truth only generated once so when comparing its on the same data and then config uses that to get the different modes and etc
@@ -22,17 +25,33 @@ def one_run(seed,run,scenario,sensors,config,t_est_dt=0.1): # meausements and tr
     t_out =np.arange(0.0,t[-1]-1e-9,t_est_dt)
     P0 = np.diag(P0_std**2)
     outs = []
-    for cfg in config:
-        mode = cfg['mode']
+    for c,cfg in enumerate(config):
+        setup = cfg.get('filter','ekf')
         try:
-            r = run_ekf(Xf, t, meas, mode, x0_hat, P0, t_out,
-                        Q=Q_filter(mode, cfg.get('qscale', 1.0)),
-                        R_scale=cfg.get('rscale', 1.0))
+            if setup =='imm':
+                modes = cfg.get('modes',['cv','ctvr','ctra'])
+                q_scaler = {m: cfg.get('qscale', Q_SCALE).get(m, 1.0) if isinstance(cfg.get('qscale', Q_SCALE), dict)
+                      else cfg.get('qscale', 1.0) for m in modes}
+                r = run_imm(Xf,t,modes,x0_hat,P0,t_out,qscales=q_scaler,R_scale= cfg.get('rscale'),switch_rate=cfg.get('switch_rate',sw_rate))
+            elif setup =='pf':
+                mode = cfg['mode']
+                r = run_pf(Xf,t,meas,mode,x0_hat,P0,t_out,Q=Q_filter(mode,cfg.get('qscale',1.0)),R_scale=cfg.get('rscale', 1.0),
+                           rng=np.random.default_rng([seed, run, 7, c]),
+                           n_particles=cfg.get('n_particles', 3000))
+            
+            elif setup == 'ukf':
+                mode = cfg['mode']
+                r = run_ukf(Xf,t,meas,mode,x0_hat,P0,t_out,Q=Q_filter(mode, cfg.get('qscale', 1.0)),
+                            R_scale=cfg.get('rscale', 1.0))
+            else:
+                mode = cfg['mode']
+                r = run_ekf(Xf,t,meas,mode,x0_hat,P0,t_out,Q=Q_filter(mode, cfg.get('qscale', 1.0)),
+                            R_scale=cfg.get('rscale', 1.0))
         except RuntimeError:                         
             n = len(t_out)
             r = dict(t=t_out, x=np.full((n, 6), np.nan), sig=np.full((n, 6), np.nan),
                      err=np.full((n, 6), np.nan), nees=np.full(n, np.nan),
-                     upd={s: dict(t=[], innov=[], S=[], nis=[]) for s in sensors})
+                     upd={s: dict(t=[], innov=[], W=[], nis=[]) for s in sensors})
         outs.append(r)
     return outs
 
@@ -44,6 +63,8 @@ def run_mc(n_trials, scenarios,sensors,cfg,seed,n_jobs=-1): # ton beba ble to ru
     stack = lambda key: np.array([[o[c][key][:L] for c in range(C)] for o in outs])
     nis = [{s: np.concatenate([o[c]['upd'][s]['nis'] for o in outs]) for s in sensors}
            for c in range(C)]
-    return dict(t=outs[0][0]['t'][:L], nees=stack('nees'), err=stack('err'),
+    mu = [np.array([o[c]['mu'][:L] for o in outs]) if 'mu' in outs[0][c] else None for c in range(C)]
+
+    return dict(t=outs[0][0]['t'][:L], nees=stack('nees'), err=stack('err'),mu = mu,
                 sig=stack('sig'), nis=nis, configs=cfg, N=n_trials,
                 scenario=scenarios, sensors=sensors)
