@@ -2,9 +2,9 @@ import numpy as np
 from ..models import G_filter, Q_filter
 from ..sensors import SENSORS
 from ..metrics import nees, nis
-from ..utils import wrap_angle, idx_filt
+from ..utils import wrap_angle, idx_filter
 from .ekf import build_events
-I = idx_filt
+I = idx_filter
 MODES = ('cv', 'ctrv', 'ctra')
 
 def _f_pts(X, mode):
@@ -52,3 +52,88 @@ def sigma_points(x, P, lam):
     X[1:n + 1] = x + L.T
     X[n + 1:] = x - L.T
     return X
+def predict(x, P, t0, t1, mode, Q, alpha=1.0, beta=2.0, kappa=0.0, max_dt=0.05):
+    if t1 <= t0:
+        return x, P
+    n = len(x)
+    lam, Wm, Wc = weights(n, alpha, beta, kappa)
+    G = G_filter(mode)
+    GQG = G @ Q @ G.T
+
+    n_sub = int(np.ceil((t1 - t0) / max_dt))
+    h = (t1 - t0) / n_sub
+    for _ in range(n_sub):
+        Xp = _rk4_pts(sigma_points(x, P, lam), h, mode)
+        x = Wm @ Xp
+       
+        D = Xp - x
+        P = (Wc[:, None] * D).T @ D + GQG * h
+        P = 0.5 * (P + P.T)
+    if not (np.all(np.isfinite(x)) and np.all(np.isfinite(P))):
+        raise RuntimeError(f'UKF diverged between t={t0:.2f} and {t1:.2f}')
+    return x, P
+
+def update(x, P, z, sensor, R_scale=1.0, alpha=1.0, beta=2.0, kappa=0.0):
+   
+    # returns the same things as the ekf.update so the its easier to swap out the filters
+    n = len(x)
+    lam, Wm, Wc = weights(n, alpha, beta, kappa)
+    ar = sensor['angle_rows']
+    R = sensor['R'] * R_scale
+    X = sigma_points(x, P, lam)
+    Z = np.array([sensor['h'](p) for p in X])                
+    
+    dZ = Z - Z[0]                                            
+    dZ[:, ar] = wrap_angle(dZ[:, ar])
+    zbar = Z[0] + Wm @ dZ
+    Dz = dZ - (zbar - Z[0])                                    
+    Dz[:, ar] = wrap_angle(Dz[:, ar])
+    Dx = X - x
+
+    W = (Wc[:, None] * Dz).T @ Dz + R
+    Pxz = (Wc[:, None] * Dx).T @ Dz
+    K = np.linalg.solve(W, Pxz.T).T
+
+    innov = z - zbar
+    innov[ar] = wrap_angle(innov[ar])
+    x_new = x + K @ innov
+    P_new = P - K @ W @ K.T
+    P_new = 0.5 * (P_new + P_new.T)
+    
+    d = nis(innov, W)
+    loglik = -0.5 * (d + np.linalg.slogdet(2 * np.pi * W)[1])
+    return x_new, P_new, innov, W, d, loglik
+def run_ukf(Xf, t, meas, mode, x0_hat, P0, t_out, Q=None, R_scale=1.0,
+            alpha=1.0, beta=2.0, kappa=0.0, max_dt=0.05):
+    # as with update takes same inputas ekf counterpart and same with output so i ca  just swap out filters. has same setup as ekf just swapped for the ukf meachanis needed
+    Q = Q_filter(mode) if Q is None else Q
+    dt = t[1] - t[0]
+    events = build_events(meas, t_out)
+    x, P, t_cur = x0_hat.copy(), P0.copy(), 0.0
+    n_out = len(t_out)
+    
+    xh = np.zeros((n_out, 6)); sig = np.zeros((n_out, 6))
+    err = np.zeros((n_out, 6)); nees_o = np.zeros(n_out)
+    
+    upd = {name: dict(t=[], innov=[], S=[], nis=[]) for name in meas}
+    
+    
+    
+    j = 0
+    for te, _, kind, name, k in events:
+        x, P = predict(x, P, t_cur, te, mode, Q, alpha, beta, kappa, max_dt)
+        t_cur = max(t_cur, te)
+        if kind == 'upd':
+            z = meas[name][1][k]
+            rs = R_scale.get(name, 1.0) if isinstance(R_scale, dict) else R_scale
+            x, P, innov, W, d, _ = update(x, P, z, SENSORS[name], rs, alpha, beta, kappa)
+            u = upd[name]
+            u['t'].append(te); u['innov'].append(innov); u['W'].append(W); u['nis'].append(d)
+        else:
+            i = int(round(te / dt))
+            e = Xf[i] - x
+            e[2] = wrap_angle(e[2])
+            xh[j], sig[j], err[j] = x, np.sqrt(np.diag(P)), e
+            nees_o[j] = nees(e, P)
+            j += 1
+    return dict(t=np.asarray(t_out), x=xh, sig=sig, err=err, nees=nees_o, upd=upd)
