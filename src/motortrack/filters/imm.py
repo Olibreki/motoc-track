@@ -5,7 +5,7 @@ from ..models import Q_filter
 from ..sensors import SENSORS
 from ..metrics import nees, nis
 from ..utils import wrap_angle
-from ..config import SWITCH_RATE
+from ..config import sw_rate
 from .ekf import predict, update, build_events
 
 
@@ -22,7 +22,7 @@ def mix(x,p,mu,Pi): # mixing step for the imm using every of rthe 3 mdeos and th
     w = (Pi*mu[:,None])/c[None,:]
     x0,p0 = [],[]
     for j in range(m):
-        xj = sum(w[i, j] * x[i] for i in range(M))
+        xj = sum(w[i, j] * x[i] for i in range(m))
         Pj = sum(w[i, j] * (p[i] + np.outer(x[i] - xj, x[i] - xj)) for i in range(m))
         x0.append(xj)
         p0.append(0.5 * (Pj + Pj.T))
@@ -30,13 +30,14 @@ def mix(x,p,mu,Pi): # mixing step for the imm using every of rthe 3 mdeos and th
 
 
 
-def combine(x,p,mu,):
+def combine(x,p,mu):
     #making the moments match between mode
     xo = sum(m*xi for m,xi in zip(mu,x))
-    po = sum(m * (Pi + np.outer(xi - x, xi - x)) for m, xi, Pi in zip(mu, x, p))
+    po = sum(m * (Pi + np.outer(xi - xo, xi - xo)) for m, xi, Pi in zip(mu, x, p))
+    return xo, 0.5 * (po + po.T)
 
 
-def run_imm(xf,t,meas,modes,x0_h,p0,t_o,qwsale=None, R_scale =1,switch_rate=SWITCH_RATE, mu0=None):
+def run_imm(xf,t,meas,modes,x0_h,p0,t_o,qscales=None, R_scale =1,switch_rate=sw_rate, mu0=None):
     
     M = len(modes)
     qscales = qscales or {}
@@ -52,7 +53,7 @@ def run_imm(xf,t,meas,modes,x0_h,p0,t_o,qwsale=None, R_scale =1,switch_rate=SWIT
     n_out = len(t_o)
     xh = np.zeros((n_out, 6)); sig = np.zeros((n_out, 6))
     err = np.zeros((n_out, 6)); nees_o = np.zeros(n_out); mu_o = np.zeros((n_out, M))
-    upd = {name: dict(t=[], innov=[], S=[], nis=[]) for name in meas}
+    upd = {name: dict(t=[], innov=[], W=[], nis=[]) for name in meas}
     j_out = 0
     for te, _, kind, name, k in events:
         c = mu
@@ -67,19 +68,19 @@ def run_imm(xf,t,meas,modes,x0_h,p0,t_o,qwsale=None, R_scale =1,switch_rate=SWIT
         if kind == 'upd':
             z = meas[name][1][k]
             rs = R_scale.get(name, 1.0) if isinstance(R_scale, dict) else R_scale
-            innovs, Ss, loglik = [], [], np.zeros(M)
+            innovs, Ws, loglik = [], [], np.zeros(M)
             for j in range(M):
-                xs[j], Ps[j], innov, S, _, loglik[j] = update(xs[j], Ps[j], z, SENSORS[name], rs)
-                innovs.append(innov); Ss.append(S)
+                xs[j], Ps[j], innov, W, _, loglik[j] = update(xs[j], Ps[j], z, SENSORS[name], rs)
+                innovs.append(innov); Ws.append(W)
             w = mu.copy()                                         # predicted probabilities weight the innovations
             logmu = np.log(mu) + loglik
             mu = np.exp(logmu - logmu.max())
             mu = np.maximum(mu / mu.sum(), floor)
             mu = mu / mu.sum()
             innov_c = sum(wi * v for wi, v in zip(w, innovs))
-            S_c = sum(wi * (Si + np.outer(v - innov_c, v - innov_c)) for wi, v, Si in zip(w, innovs, Ss))
+            W_c = sum(wi * (Wi + np.outer(v - innov_c, v - innov_c)) for wi, v, Wi in zip(W, innovs, Ws))
             u = upd[name]
-            u['t'].append(te); u['innov'].append(innov_c); u['S'].append(S_c); u['nis'].append(nis(innov_c, S_c))
+            u['t'].append(te); u['innov'].append(innov_c); u['W'].append(W_c); u['nis'].append(nis(innov_c, W_c))
         else:
             x, P = combine(xs, Ps, mu)
             i = int(round(te / dt))
