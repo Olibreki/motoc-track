@@ -38,13 +38,7 @@ def update(x,P,z,sensor,R_scale = 1.0):
     loglik = -0.5 * (d + np.linalg.slogdet(2 * np.pi * W)[1])
     return x_n, P_n, innovat, W, d, loglik
     
-
-
-
-def run_ekf(X,t,sensor_n,mode,x0_h,P0,t_est,Q= None,R_scale =1): 
-    
-    Q = Q_filter(mode) if Q is None else Q
-    dt = t[1]- t[0]
+def build_events(sensor_n,t_est):
     event = [] #[timer,order,kind,name,k]
     for name, (tm,_) in sensor_n.items():    ### have to process everythig in chronologial order and the sensor have different rates. 
         for k ,tk in enumerate(tm):
@@ -52,7 +46,14 @@ def run_ekf(X,t,sensor_n,mode,x0_h,P0,t_est,Q= None,R_scale =1):
     for t_out in t_est:
         event.append((round(float(t_out), 9), 1, 'out', None, None))
     event.sort(key=lambda e: (e[0],e[1]))
+    return event
 
+def run_ekf(X,t,sensor_n,mode,x0_h,P0,t_est,Q= None,R_scale =1): 
+    
+    Q = Q_filter(mode) if Q is None else Q
+    dt = t[1]- t[0]
+    
+    event = build_events(sensor_n,t_est)
     x,P,t_cur = x0_h.copy(), P0.copy(), 0.0
     N = len(t_est)
     xh = np.zeros((N, 6)); sig = np.zeros((N, 6))
