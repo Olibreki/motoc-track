@@ -59,6 +59,9 @@ SENSORS = {
     'camera': dict(h=h_camera, H=H_camera, R=R_C, cfg=CAMERA, angle_rows=[0]),
 }
 
+
+# add a slower lidar to the dict since i wanna look at subsets:
+SENSORS['lidar_2hz'] = {**SENSORS['lidar'], 'cfg': {**LIDAR, 'rate': 2}}
 def simulate_sensor(name, Xf, t, rng):
     sensor = SENSORS[name]
     cfg = sensor['cfg']
