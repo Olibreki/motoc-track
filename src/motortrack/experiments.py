@@ -15,12 +15,15 @@ from .config import Q_SCALE
 from .config import DITHER,PF_DITHER_SCALE,PF_N_PARTICLES
 from .config import v_eps
 from.utils import idx_true
+from .config import g
 # used for monte carlo but is modular and reusuaable for many other parts like q sweep , rsweep , comparing filters and seeting a singular monte carlo run
 
 def one_run(seed,run,scenario,sensors,config,t_est_dt=0.1): # meausements and truth only generated once so when comparing its on the same data and then config uses that to get the different modes and etc
     rng = make_rng(seed, run)
+    name, _, sev = scenario.partition('@')
     params = make_params(rng)
-    lean, acc, x0, T_end = SCENARIOS[scenario](rng, params)
+    params['phi_max'] *= float(sev) if sev else 1.0
+    lean, acc, x0, T_end = SCENARIOS[name](rng, params)
     t, X, w = simulate(lean, acc, x0, params, dt, T_end)
     Xf = to_filter_order(X, w)
     meas = {s: simulate_sensor(s, Xf, t, rng) for s in sensors}
@@ -36,10 +39,10 @@ def one_run(seed,run,scenario,sensors,config,t_est_dt=0.1): # meausements and tr
         setup = cfg.get('filter','ekf')
         try:
             if setup =='imm':
-                modes = cfg.get('modes',['cv','ctvr','ctra'])
+                modes = cfg.get('modes',['cv','ctrv','ctra'])
                 q_scaler = {m: cfg.get('qscale', Q_SCALE).get(m, 1.0) if isinstance(cfg.get('qscale', Q_SCALE), dict)
                       else cfg.get('qscale', 1.0) for m in modes}
-                r = run_imm(Xf,t,meas,modes,x0_hat,P0,t_out,qscales=q_scaler,R_scale= cfg.get('rscale',1),switch_rate=cfg.get('switch_rate',sw_rate))
+                r = run_imm(Xf,t,meas,modes,x0_hat,P0,t_out,qscales=q_scaler,R_scale= cfg.get('rscale',1),switch_rate=cfg.get('switch_rate',sw_rate),zero_state = cfg.get('zero_state', False))
             elif setup =='pf':
                 mode = cfg['mode']
                 r = run_pf(Xf,t,meas,mode,x0_hat,P0,t_out,Q=Q_filter(mode,cfg.get('qscale',1.0)),R_scale=cfg.get('rscale', 1.0),
