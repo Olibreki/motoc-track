@@ -7,7 +7,7 @@ from ..metrics import nees, nis
 from ..utils import wrap_angle
 from ..config import sw_rate
 from .ekf import predict, update, build_events
-
+from ..utils import wrap_angle, idx_filter as idx_filt
 
 floor = 1e-4
 
@@ -28,6 +28,9 @@ def mix(x,p,mu,Pi): # mixing step for the imm using every of rthe 3 mdeos and th
         p0.append(0.5 * (Pj + Pj.T))
     return x0, p0, c
 
+UNUSED = {'cv': ['a', 'w'], 'ctrv': ['a'], 'ctra': []}
+
+
 
 
 def combine(x,p,mu):
@@ -37,7 +40,7 @@ def combine(x,p,mu):
     return xo, 0.5 * (po + po.T)
 
 
-def run_imm(xf,t,meas,modes,x0_h,p0,t_o,qscales=None, R_scale =1,switch_rate=sw_rate, mu0=None):
+def run_imm(xf,t,meas,modes,x0_h,p0,t_o,qscales=None, R_scale =1,switch_rate=sw_rate, mu0=None,zero_state = False):
     
     M = len(modes)
     qscales = qscales or {}
@@ -60,6 +63,10 @@ def run_imm(xf,t,meas,modes,x0_h,p0,t_o,qscales=None, R_scale =1,switch_rate=sw_
         if te > t_cur:                                          
             Pi = markov(switch_rate, te - t_cur, M)
             x0, P0m, c = mix(xs, Ps, mu, Pi)
+            if zero_state:
+                pairs = [state_unused(x0[j], P0m[j], modes[j]) for j in range(M)]
+                x0 = [p[0] for p in pairs]
+                P0m = [p[1] for p in pairs]
             for j in range(M):
                 xs[j], Ps[j] = predict(x0[j], P0m[j], t_cur, te, modes[j], Qs[j])
             mu = c
@@ -91,3 +98,14 @@ def run_imm(xf,t,meas,modes,x0_h,p0,t_o,qscales=None, R_scale =1,switch_rate=sw_
             mu_o[j_out] = mu
             j_out += 1
     return dict(t=np.asarray(t_o), x=xh, sig=sig, err=err, nees=nees_o, upd=upd, mu=mu_o, modes=list(modes))
+#sets states to zero,needed for pipleine to run script for zero state error using imm
+def state_unused(x, P, mode, var=1e-6):
+    x = x.copy()
+    P = P.copy()
+    for s in UNUSED[mode]:
+        i = idx_filt[s]
+        x[i] = 0.0
+        P[i, :] = 0.0
+        P[:, i] = 0.0
+        P[i, i] = var
+    return x, P
