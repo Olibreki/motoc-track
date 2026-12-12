@@ -34,3 +34,7 @@ sx =0
 sy =0
 
 sw_rate = 0.333
+#-------pf------- starting avlue, tune if i have time
+DITHER =np.array([0.3, 0.3, 0.05, 0.5, 0.0, 0.0])
+PF_DITHER_SCALE = 0.8      
+PF_N_PARTICLES = 3000
