@@ -2,7 +2,7 @@ import os
 import numpy as np
 from motortrack.experiments import run_mc
 from motortrack import plotting
-
+ # tests higher values of meaurement noise by multiplying with factor, sweep with varying values
 if __name__ == '__main__':
     scenario = 'approach'
     sensors = ['lidar', 'radar', 'camera']
