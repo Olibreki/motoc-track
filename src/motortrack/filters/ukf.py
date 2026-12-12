@@ -52,7 +52,7 @@ def sigma_points(x, P, lam):
     X[1:n + 1] = x + L.T
     X[n + 1:] = x - L.T
     return X
-def predict(x, P, t0, t1, mode, Q, alpha=1.0, beta=2.0, kappa=0.0, max_dt=0.05):
+def predict(x, P, t0, t1, mode, Q, alpha=1.0, beta=2.0, kappa=0.0, max_dt=0.01):
     if t1 <= t0:
         return x, P
     n = len(x)
@@ -104,7 +104,7 @@ def update(x, P, z, sensor, R_scale=1.0, alpha=1.0, beta=2.0, kappa=0.0):
     loglik = -0.5 * (d + np.linalg.slogdet(2 * np.pi * W)[1])
     return x_new, P_new, innov, W, d, loglik
 def run_ukf(Xf, t, meas, mode, x0_hat, P0, t_out, Q=None, R_scale=1.0,
-            alpha=1.0, beta=2.0, kappa=0.0, max_dt=0.05):
+            alpha=1.0, beta=2.0, kappa=0.0, max_dt=0.01):
     # as with update takes same inputas ekf counterpart and same with output so i ca  just swap out filters. has same setup as ekf just swapped for the ukf meachanis needed
     Q = Q_filter(mode) if Q is None else Q
     dt = t[1] - t[0]
@@ -115,7 +115,7 @@ def run_ukf(Xf, t, meas, mode, x0_hat, P0, t_out, Q=None, R_scale=1.0,
     xh = np.zeros((n_out, 6)); sig = np.zeros((n_out, 6))
     err = np.zeros((n_out, 6)); nees_o = np.zeros(n_out)
     
-    upd = {name: dict(t=[], innov=[], S=[], nis=[]) for name in meas}
+    upd = {name: dict(t=[], innov=[], W=[], nis=[]) for name in meas}
     
     
     
