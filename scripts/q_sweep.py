@@ -4,7 +4,7 @@ from motortrack.experiments import run_mc
 from motortrack import plotting
 from motortrack.metrics import chi_square_bound
 if __name__ == '__main__':
-    sensors = ['lidar', 'radar', 'camera']
+    sensors = ['radar']
     scenarios = ['approach', 'stop_line', 'evasive','s_curve']
 
     N =100
@@ -17,9 +17,9 @@ if __name__ == '__main__':
         ss_by_sc, v_by_sc = {}, {}                       
         for sc in scenarios:                             
             configs = [dict(mode=mode, qscale=a) for a in alphas]
-            res = run_mc(N, sc, sensors, configs, seed=0)
+            res = run_mc(N, sc, sensors, configs, seed=100)
             plotting.plot_sweep(res, alphas, r'$\alpha$ (Q multiplier)',
-                                f'figures/q_sweep_{mode}_{sc}.png', show=False)   
+                            f'figures/q_sweep_{mode}_{sc}_{sensors}.png', show=False)   
             a = np.nanmean(res['nees'], axis=0) / 6
             ss_by_sc[sc] = np.nanmean(a[:, ts:], axis=1)
             v_by_sc[sc] = np.sqrt(np.nanmean(res['err'][:, :, ts:, 3]**2, axis=(0, 2)))
@@ -30,5 +30,5 @@ if __name__ == '__main__':
         ok = np.where((ss >= lo) & (ss <= hi))[0]
         i = ok[np.argmin(rm_v[ok])] if len(ok) else np.nanargmin(np.abs(np.log(ss)))
         best[mode] = alphas[i]
-        plotting.plot_sweep_scenarios(alphas, ss_by_sc, v_by_sc, (lo, hi), mode, f'figures/q_summary_{mode}.png')
+    plotting.plot_sweep_scenarios(alphas, ss_by_sc, v_by_sc, (lo, hi), mode, f'figures/q_summary_{mode}_{sensors}.png')
     print(best)
